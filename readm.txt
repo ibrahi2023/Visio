@@ -1,0 +1,13 @@
+meet-clone/
+├── package.json
+├── server.js
+├── tailwind.config.js
+├── public/
+│ ├── css/
+│ │ └── custom.css
+│ └── js/
+│ └── room.js
+├── views/
+│ ├── index.ejs
+│ └── room.ejs
+└── README.md

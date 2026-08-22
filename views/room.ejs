@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meeting - kMeet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/custom.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            dark: {
+              bg: '#0f0f13',
+              surface: '#1a1a22',
+              border: '#2a2a35',
+              text: '#e4e4e7',
+              muted: '#71717a',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-dark-bg text-dark-text h-screen w-screen overflow-hidden font-sans">
+
+  <!-- Name Prompt Overlay -->
+  <div id="name-overlay" class="fixed inset-0 bg-dark-bg bg-opacity-95 z-[100] flex items-center justify-center hidden">
+    <div class="bg-dark-surface border border-dark-border rounded-2xl p-8 w-full max-w-sm">
+      <h2 class="text-xl font-semibold mb-2">Welcome to kMeet</h2>
+      <p class="text-zinc-500 text-sm mb-6">Enter your name to join the meeting</p>
+      <input
+        type="text"
+        id="overlay-name"
+        placeholder="Your name"
+        class="w-full px-4 py-3 bg-dark-bg border border-dark-border rounded-xl text-white placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-4"
+        onkeydown="if(event.key === 'Enter') submitName()"
+      />
+      <button onclick="submitName()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition">
+        Join Meeting
+      </button>
+    </div>
+  </div>
+
+  <!-- Connecting Overlay -->
+  <div id="connecting-overlay" class="fixed inset-0 bg-dark-bg bg-opacity-95 z-[90] flex flex-col items-center justify-center">
+    <div class="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <p class="text-zinc-400">Connecting to meeting...</p>
+  </div>
+
+  <!-- Main Layout -->
+  <div class="flex h-full w-full">
+    <!-- Video Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Header -->
+      <header class="flex items-center justify-between px-6 py-4 bg-dark-bg bg-opacity-80 backdrop-blur-sm border-b border-dark-border z-10">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+            <span class="material-symbols-outlined text-white text-lg">videocam</span>
+          </div>
+          <span class="font-semibold">kMeet</span>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <!-- Meeting Timer -->
+          <span id="timer" class="text-sm text-zinc-400 font-mono">00:00</span>
+
+          <!-- Room ID / Copy Link -->
+          <button onclick="copyRoomLink()" class="flex items-center gap-2 text-sm text-zinc-400 hover:text-white transition group" title="Copy meeting link">
+            <span id="room-id-display" class="font-mono text-xs bg-dark-surface px-3 py-1 rounded-lg border border-dark-border group-hover:border-indigo-500 transition"><%= roomId %></span>
+            <span class="material-symbols-outlined text-lg">content_copy</span>
+          </button>
+
+          <!-- Participant Count -->
+          <div class="flex items-center gap-1 text-sm text-zinc-400">
+            <span class="material-symbols-outlined text-lg">group</span>
+            <span id="participant-count">1</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Video Grid -->
+      <main class="flex-1 overflow-y-auto p-4" id="video-grid-container">
+        <div id="video-grid" class="grid gap-3 h-full w-full place-items-center" style="grid-template-columns: repeat(1, 1fr);">
+          <!-- Local video tile is inserted here dynamically -->
+        </div>
+      </main>
+
+      <!-- Controls Bar -->
+      <footer class="flex items-center justify-center gap-3 px-6 py-4 bg-dark-bg bg-opacity-80 backdrop-blur-sm border-t border-dark-border z-10">
+        <!-- Mute Button -->
+        <button id="mute-btn" onclick="toggleMute()"
+          class="control-btn w-12 h-12 rounded-full bg-dark-surface border border-dark-border hover:border-zinc-600 flex items-center justify-center transition-all group"
+          title="Toggle microphone (M)">
+          <span id="mute-icon" class="material-symbols-outlined text-white">mic</span>
+        </button>
+
+        <!-- Camera Button -->
+        <button id="camera-btn" onclick="toggleCamera()"
+          class="control-btn w-12 h-12 rounded-full bg-dark-surface border border-dark-border hover:border-zinc-600 flex items-center justify-center transition-all group"
+          title="Toggle camera (C)">
+          <span id="camera-icon" class="material-symbols-outlined text-white">videocam</span>
+        </button>
+
+        <!-- Screen Share -->
+        <button id="screen-btn" onclick="toggleScreenShare()"
+          class="control-btn w-12 h-12 rounded-full bg-dark-surface border border-dark-border hover:border-zinc-600 flex items-center justify-center transition-all group"
+          title="Share screen">
+          <span id="screen-icon" class="material-symbols-outlined text-white">screen_share</span>
+        </button>
+
+        <!-- Chat Button -->
+        <button onclick="toggleChat()"
+          class="control-btn w-12 h-12 rounded-full bg-dark-surface border border-dark-border hover:border-zinc-600 flex items-center justify-center transition-all group relative"
+          title="Open chat (H)">
+          <span class="material-symbols-outlined text-white">chat</span>
+          <span id="chat-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center font-bold">0</span>
+        </button>
+
+        <!-- Leave Meeting -->
+        <button onclick="leaveMeeting()"
+          class="w-14 h-12 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center transition-all group ml-2"
+          title="Leave meeting">
+          <span class="material-symbols-outlined text-white">call_end</span>
+        </button>
+      </footer>
+    </div>
+
+    <!-- Chat Sidebar -->
+    <aside id="chat-sidebar"
+      class="w-80 border-l border-dark-border bg-dark-surface flex flex-col transition-all duration-300 overflow-hidden"
+      style="max-width: 0; opacity: 0; pointer-events: none;">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-dark-border">
+        <h3 class="font-semibold text-sm">In-call messages</h3>
+        <button onclick="toggleChat()" class="text-zinc-500 hover:text-white transition">
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
+      </div>
+
+      <div id="chat-messages" class="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        <!-- Chat messages appear here -->
+      </div>
+
+      <div class="p-4 border-t border-dark-border">
+        <div class="flex gap-2">
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="Send a message..."
+            class="flex-1 px-4 py-2.5 bg-dark-bg border border-dark-border rounded-xl text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            onkeydown="if(event.key === 'Enter') sendChatMessage()"
+          />
+          <button onclick="sendChatMessage()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition">
+            <span class="material-symbols-outlined text-lg">send</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Socket.io and Room Scripts -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // Room ID and username from server (EJS)
+    const ROOM_IDS = '<%= roomId %>';
+    const INITIAL_NAMES = '<%= name %>';
+
+    // Pass to room.js
+    window.__ROOM_CONFIG__ = {
+      roomId: ROOM_IDS,
+      initialName: INITIAL_NAMES,
+    };
+  </script>
+  <script src="/js/room.js"></script>
+</body>
+</html>
