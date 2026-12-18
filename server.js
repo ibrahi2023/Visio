@@ -18,7 +18,6 @@ app.disable('x-powered-by');
 // ---------- Admin ----------
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-console.log(ADMIN_PASSWORD,ADMIN_USER)
 if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(6).toString('hex');
   console.log(`ADMIN_PASSWORD is not set. Temporary admin login: ${ADMIN_USER} / ${ADMIN_PASSWORD}`);
