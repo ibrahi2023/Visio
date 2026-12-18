@@ -1,152 +1,139 @@
-const express = require('express');
-const http = require('http');
-const socketIo = require('socket.io');
-const path = require('path');
+import express from 'express';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = process.env.PORT || 3004;
+const MAX_PEERS = Number(process.env.MAX_PEERS || 8); // mesh topology: keep this small
 
 const app = express();
 const server = http.createServer(app);
-const io = socketIo(server);
+const io = new Server(server, { maxHttpBufferSize: 1e5 });
 
-// ─── Express Setup ─────────────────────────────────────────────────────────
-app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'views'));
+app.disable('x-powered-by');
+
+// ---------- Admin ----------
+const ADMIN_USER = process.env.ADMIN_USER || 'admin';
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+console.log(ADMIN_PASSWORD,ADMIN_USER)
+if (!ADMIN_PASSWORD) {
+  ADMIN_PASSWORD = crypto.randomBytes(6).toString('hex');
+  console.log(`ADMIN_PASSWORD is not set. Temporary admin login: ${ADMIN_USER} / ${ADMIN_PASSWORD}`);
+}
+const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
+const safeEqual = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
+
+function adminAuth(req, res, next) {
+  const [scheme, token] = (req.headers.authorization || '').split(' ');
+  if (scheme === 'Basic' && token) {
+    const [user, ...rest] = Buffer.from(token, 'base64').toString().split(':');
+    if (safeEqual(user, ADMIN_USER) && safeEqual(rest.join(':'), ADMIN_PASSWORD)) return next();
+  }
+  res.set('WWW-Authenticate', 'Basic realm="Meetroom admin"').status(401).send('Authentication required');
+}
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ─── Room Management ───────────────────────────────────────────────────────
-// rooms: Map<roomId, Map<socketId, username>>
-const rooms = new Map();
-
-function generateRoomId() {
-  const chars = 'abcdefghijklmnopqrstuvwxyz';
-  let id = '';
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 4; j++) {
-      id += chars[Math.floor(Math.random() * chars.length)];
-    }
-    if (i < 2) id += '-';
+// ICE servers. Add a TURN server for users behind strict NATs (TURN_URL, TURN_USER, TURN_PASS).
+app.get('/api/ice', (_req, res) => {
+  const iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  if (process.env.TURN_URL) {
+    iceServers.push({
+      urls: process.env.TURN_URL.split(','),
+      username: process.env.TURN_USER,
+      credential: process.env.TURN_PASS,
+    });
   }
-  return id;
-}
-
-// ─── Routes ────────────────────────────────────────────────────────────────
-app.get('/', (req, res) => {
-  res.render('index');
+  res.json({ iceServers });
 });
 
-app.get('/room/:roomId', (req, res) => {
-  const { roomId } = req.params;
-  const name = req.query.name || '';
-  res.render('room', { roomId, name });
+app.get('/admin', adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+
+app.get('/api/admin/overview', adminAuth, (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    now: Date.now(),
+    rooms: [...rooms].map(([id, room]) => ({
+      id,
+      startedAt: roomStarted.get(id),
+      people: [...room].map(([sid, p]) => ({ id: sid, name: p.name, ip: p.ip, joinedAt: p.joinedAt, mic: p.mic, cam: p.cam })),
+    })),
+    history: [...history].reverse(),
+  });
 });
 
-// API to generate a room ID (used by "New Meeting" button)
-app.get('/api/generate-room', (req, res) => {
-  res.json({ roomId: generateRoomId() });
-});
+app.get('/healthz', (_req, res) => res.send('ok'));
+app.get('/r/:id', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'room.html')));
 
-// ─── Socket.io Signaling ──────────────────────────────────────────────────
+// rooms: roomId -> Map(socketId -> { name, mic, cam })
+const rooms = new Map();
+const roomStarted = new Map(); // roomId -> timestamp
+const history = [];            // finished sessions, newest last, capped
+const pushHistory = (entry) => { history.push(entry); if (history.length > 300) history.shift(); };
+const clientIp = (socket) => {
+  const fwd = process.env.TRUST_PROXY && String(socket.handshake.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (fwd || socket.handshake.address || '').replace(/^::ffff:/, '');
+};
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
+
 io.on('connection', (socket) => {
-  let currentRoom = null;
-  let currentUsername = null;
+  let roomId = null;
+  let recent = [];
 
-  // Join a room
-  socket.on('join-room', ({ roomId, username }) => {
-    currentRoom = roomId;
-    currentUsername = username;
-    socket.join(roomId);
+  socket.on('join', (payload, cb) => {
+    if (typeof cb !== 'function' || roomId) return;
+    const id = clean(payload?.roomId, 64);
+    const name = clean(payload?.name, 32) || 'Guest';
+    if (!/^[\w-]{3,64}$/.test(id)) return cb({ error: 'Invalid meeting code.' });
 
-    if (!rooms.has(roomId)) {
-      rooms.set(roomId, new Map());
-    }
-    const roomUsers = rooms.get(roomId);
+    const room = rooms.get(id) || new Map();
+    if (room.size >= MAX_PEERS) return cb({ error: `This meeting is full (${MAX_PEERS} people).` });
 
-    // Send list of existing users to the new user
-    const existingUsers = [];
-    roomUsers.forEach((name, socketId) => {
-      existingUsers.push({ socketId, username: name });
-    });
-    socket.emit('existing-users', existingUsers);
-
-    // Notify others about the new user
-    socket.to(roomId).emit('user-connected', {
-      socketId: socket.id,
-      username: username,
-    });
-
-    // Add user to room
-    roomUsers.set(socket.id, username);
-
-    // Broadcast room info
-    io.to(roomId).emit('room-info', {
-      roomId,
-      participantCount: roomUsers.size,
-    });
-
-    console.log(`[${roomId}] ${username} joined (${roomUsers.size} participants)`);
+    const peers = [...room].map(([pid, p]) => ({ id: pid, name: p.name, mic: p.mic, cam: p.cam }));
+    if (!rooms.has(id)) roomStarted.set(id, Date.now());
+    room.set(socket.id, { name, mic: true, cam: true, ip: clientIp(socket), joinedAt: Date.now() });
+    rooms.set(id, room);
+    roomId = id;
+    socket.join(id);
+    socket.to(id).emit('peer-joined', { id: socket.id, name });
+    cb({ ok: true, id: socket.id, peers });
   });
 
-  // Relay WebRTC offer
-  socket.on('offer', ({ toSocketId, offer, fromUsername }) => {
-    socket.to(toSocketId).emit('offer', {
-      fromSocketId: socket.id,
-      fromUsername,
-      offer,
-    });
+  // Relay WebRTC offers, answers and ICE candidates inside the same room only
+  socket.on('signal', ({ to, data } = {}) => {
+    if (!roomId || !rooms.get(roomId)?.has(to)) return;
+    io.to(to).emit('signal', { from: socket.id, data });
   });
 
-  // Relay WebRTC answer
-  socket.on('answer', ({ toSocketId, answer }) => {
-    socket.to(toSocketId).emit('answer', {
-      fromSocketId: socket.id,
-      answer,
-    });
+  socket.on('media-state', (s) => {
+    const me = rooms.get(roomId)?.get(socket.id);
+    if (!me) return;
+    me.mic = !!s?.mic;
+    me.cam = !!s?.cam;
+    socket.to(roomId).emit('media-state', { id: socket.id, mic: me.mic, cam: me.cam });
   });
 
-  // Relay ICE candidates
-  socket.on('ice-candidate', ({ toSocketId, candidate }) => {
-    socket.to(toSocketId).emit('ice-candidate', {
-      fromSocketId: socket.id,
-      candidate,
-    });
+  socket.on('chat', (msg) => {
+    const me = rooms.get(roomId)?.get(socket.id);
+    const text = clean(msg?.text, 1000);
+    if (!me || !text) return;
+    const now = Date.now();
+    recent = recent.filter((t) => now - t < 3000);
+    if (recent.length >= 5) return; // basic flood control
+    recent.push(now);
+    io.to(roomId).emit('chat', { id: socket.id, name: me.name, text, ts: now });
   });
 
-  // Chat messages
-  socket.on('chat-message', ({ roomId, message }) => {
-    io.to(roomId).emit('chat-message', {
-      username: currentUsername,
-      message,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      socketId: socket.id,
-    });
-  });
-
-  // Handle disconnect
   socket.on('disconnect', () => {
-    if (currentRoom && rooms.has(currentRoom)) {
-      const roomUsers = rooms.get(currentRoom);
-      roomUsers.delete(socket.id);
-
-      if (roomUsers.size === 0) {
-        rooms.delete(currentRoom);
-      } else {
-        socket.to(currentRoom).emit('user-disconnected', {
-          socketId: socket.id,
-          username: currentUsername,
-        });
-
-        io.to(currentRoom).emit('room-info', {
-          roomId: currentRoom,
-          participantCount: roomUsers.size,
-        });
-      }
-
-      console.log(`[${currentRoom}] ${currentUsername} left (${roomUsers.size} participants)`);
-    }
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    const me = room?.get(socket.id);
+    if (me) pushHistory({ name: me.name, room: roomId, ip: me.ip, joinedAt: me.joinedAt, leftAt: Date.now() });
+    room?.delete(socket.id);
+    socket.to(roomId).emit('peer-left', { id: socket.id });
+    if (room && room.size === 0) { rooms.delete(roomId); roomStarted.delete(roomId); }
   });
 });
 
-// ─── Start Server ──────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`🚀 Server running at http://localhost:${PORT}`);
-});
+server.listen(PORT, () => console.log(`Meetroom running on http://localhost:${PORT}`));
