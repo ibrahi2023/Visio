@@ -17,7 +17,7 @@ app.disable('x-powered-by');
 
 // ---------- Admin ----------
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD||'d9dc9290790b';
 console.log(ADMIN_PASSWORD,ADMIN_USER)
 if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(6).toString('hex');
