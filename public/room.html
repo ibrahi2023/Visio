@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meeting · Meetroom</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/tw-config.js"></script>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="/theme.js"></script>
+</head>
+<body class="bg-mist text-ink font-sans h-screen overflow-hidden">
+
+  <!-- Pre-join -->
+  <section id="prejoin" class="fixed inset-0 z-50 bg-mist flex items-center justify-center p-6 overflow-auto">
+    <button data-theme-toggle class="fixed right-4 top-4 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30"></button>
+    <div class="w-full max-w-4xl grid md:grid-cols-[1.4fr_1fr] gap-8 items-center">
+      <div>
+        <div class="relative aspect-video overflow-hidden rounded-2xl bg-slate">
+          <video id="preview" autoplay playsinline muted class="h-full w-full object-cover -scale-x-100"></video>
+          <p id="preview-note" class="absolute inset-0 hidden items-center justify-center p-6 text-center text-white/80">Camera is off</p>
+          <div class="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+            <button id="pre-mic" class="ctl" aria-label="Toggle microphone"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button>
+            <button id="pre-cam" class="ctl" aria-label="Toggle camera"><svg viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h1 class="text-3xl font-extrabold tracking-tight">Ready to join?</h1>
+        <p class="mt-1 text-muted">Meeting code: <span id="code" class="font-bold text-ink"></span></p>
+        <form id="join-form" class="mt-6 space-y-3">
+          <label class="block text-sm font-medium" for="name">Your name</label>
+          <input id="name" required maxlength="32" autocomplete="name"
+            class="w-full rounded-xl border border-line bg-panel px-4 py-3 focus:outline-none focus:border-cobalt focus:ring-4 ring-cobalt/20">
+          <button class="w-full rounded-xl bg-cobalt px-4 py-3 font-bold text-white hover:bg-cobalt/90 focus:outline-none focus-visible:ring-4 ring-cobalt/30">Join meeting</button>
+          <p id="join-error" class="hidden text-sm font-medium text-signal"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Meeting -->
+  <div id="app" class="hidden h-full flex-col">
+    <header class="flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-3">
+        <span class="text-lg font-extrabold tracking-tight">Meetroom</span>
+        <span id="room-code" class="rounded-lg bg-panel px-2.5 py-1 text-sm font-medium border border-line"></span>
+      </div>
+      <div class="flex items-center gap-3 text-sm">
+        <span id="count" class="text-muted"></span>
+        <button data-theme-toggle class="rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30"></button>
+        <button id="copy" class="rounded-lg bg-panel px-3 py-1.5 font-medium border border-line hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30">Copy invite link</button>
+      </div>
+    </header>
+
+    <div class="flex min-h-0 flex-1 gap-3 px-3">
+      <main class="flex-1 min-w-0 overflow-auto flex">
+        <div id="grid" class="m-auto grid w-full gap-3"></div>
+      </main>
+
+      <aside id="chat" class="hidden fixed inset-y-0 right-0 z-20 w-full max-w-sm flex-col rounded-none bg-panel border-l border-line md:static md:w-80 md:max-w-none md:rounded-2xl md:border">
+        <div class="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 class="font-bold">Chat</h2>
+          <button id="chat-close" class="rounded-lg px-2 py-1 text-sm hover:bg-mist md:hidden">Close</button>
+        </div>
+        <ul id="messages" class="flex-1 space-y-3 overflow-y-auto p-4 text-sm"></ul>
+        <form id="chat-form" class="flex gap-2 border-t border-line p-3">
+          <label class="sr-only" for="chat-input">Message</label>
+          <input id="chat-input" maxlength="1000" autocomplete="off" placeholder="Send a message"
+            class="min-w-0 flex-1 rounded-xl border border-line px-3 py-2 focus:outline-none focus:border-cobalt focus:ring-4 ring-cobalt/20">
+          <button class="rounded-xl bg-cobalt px-4 font-bold text-white hover:bg-cobalt/90">Send</button>
+        </form>
+      </aside>
+    </div>
+
+    <footer class="flex justify-center p-4">
+      <div class="flex items-center gap-2 rounded-2xl border border-line bg-panel p-2 shadow-sm">
+        <button id="mic" class="ctl" aria-label="Toggle microphone"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button>
+        <button id="cam" class="ctl" aria-label="Toggle camera"><svg viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></button>
+        <button id="screen" class="ctl" aria-label="Share screen"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+        <button id="chat-btn" class="ctl" aria-label="Toggle chat"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span id="badge" class="badge">0</span></button>
+        <button id="leave" class="ml-2 h-12 rounded-xl bg-signal px-5 font-bold text-white hover:bg-signal/90 focus:outline-none focus-visible:ring-4 ring-signal/30">Leave</button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 hidden -translate-x-1/2 rounded-xl bg-slate px-4 py-2 text-sm text-white"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/room.js"></script>
+</body>
+</html>

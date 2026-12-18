@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin · Meetroom</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/tw-config.js"></script>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="/theme.js"></script>
+</head>
+<body class="bg-mist text-ink font-sans min-h-screen">
+  <div class="mx-auto max-w-6xl p-4 md:p-8">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight">Meetroom admin</h1>
+        <p id="status" class="mt-1 text-sm text-muted">Loading…</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <form id="open-form" class="flex gap-2">
+          <label class="sr-only" for="open-code">Room code</label>
+          <input id="open-code" placeholder="Room code" autocomplete="off"
+            class="w-40 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm focus:outline-none focus:border-cobalt focus:ring-4 ring-cobalt/20">
+          <button class="rounded-lg bg-slate px-3 py-1.5 text-sm font-bold text-white hover:bg-slate/90 focus:outline-none focus-visible:ring-4 ring-cobalt/30">Open room</button>
+        </form>
+        <button id="new-room" class="rounded-lg bg-cobalt px-3 py-1.5 text-sm font-bold text-white hover:bg-cobalt/90 focus:outline-none focus-visible:ring-4 ring-cobalt/30">New room</button>
+        <button data-theme-toggle class="rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30"></button>
+      </div>
+    </header>
+
+    <p id="summary" class="mt-8 text-lg font-bold"></p>
+
+    <section class="mt-6" aria-labelledby="h-rooms">
+      <h2 id="h-rooms" class="mb-2 font-bold">Open rooms</h2>
+      <div class="overflow-x-auto rounded-2xl border border-line bg-panel">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-line text-muted"><tr>
+            <th class="px-4 py-3 font-medium">Room</th><th class="px-4 py-3 font-medium">People</th>
+            <th class="px-4 py-3 font-medium">Started</th><th class="px-4 py-3 font-medium">Running for</th><th class="px-4 py-3"></th>
+          </tr></thead>
+          <tbody id="rooms" class="divide-y divide-line"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mt-8" aria-labelledby="h-live">
+      <h2 id="h-live" class="mb-2 font-bold">Connected now</h2>
+      <div class="overflow-x-auto rounded-2xl border border-line bg-panel">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-line text-muted"><tr>
+            <th class="px-4 py-3 font-medium">Name</th><th class="px-4 py-3 font-medium">Room</th>
+            <th class="px-4 py-3 font-medium">IP address</th><th class="px-4 py-3 font-medium">Connected at</th>
+            <th class="px-4 py-3 font-medium">Connected for</th><th class="px-4 py-3 font-medium">Media</th>
+          </tr></thead>
+          <tbody id="live" class="divide-y divide-line"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mt-8" aria-labelledby="h-hist">
+      <h2 id="h-hist" class="mb-2 font-bold">Connection history</h2>
+      <div class="overflow-x-auto rounded-2xl border border-line bg-panel">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-line text-muted"><tr>
+            <th class="px-4 py-3 font-medium">Name</th><th class="px-4 py-3 font-medium">Room</th>
+            <th class="px-4 py-3 font-medium">IP address</th><th class="px-4 py-3 font-medium">Connected</th>
+            <th class="px-4 py-3 font-medium">Left</th><th class="px-4 py-3 font-medium">Duration</th>
+          </tr></thead>
+          <tbody id="hist" class="divide-y divide-line"></tbody>
+        </table>
+      </div>
+      <p class="mt-2 text-xs text-muted">History is kept in memory (last 300 sessions) and clears when the server restarts.</p>
+    </section>
+  </div>
+
+  <script>
+    const $ = (s) => document.querySelector(s);
+    let data = { rooms: [], history: [] };
+    let skew = 0; // server time minus browser time
+    const now = () => Date.now() + skew;
+
+    const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const full = (t) => new Date(t).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const dur = (ms) => {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const p = (n) => String(n).padStart(2, '0');
+      return `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+    };
+
+    function cell(text, cls = '') {
+      const td = document.createElement('td');
+      td.className = 'px-4 py-3 ' + cls;
+      td.textContent = text;
+      return td;
+    }
+    function fill(tbody, rows, emptyText, cols) {
+      tbody.replaceChildren();
+      if (!rows.length) {
+        const tr = document.createElement('tr');
+        const td = cell(emptyText, 'text-muted');
+        td.colSpan = cols;
+        tr.append(td);
+        tbody.append(tr);
+        return;
+      }
+      rows.forEach((r) => tbody.append(r));
+    }
+    function row(...cells) {
+      const tr = document.createElement('tr');
+      tr.append(...cells);
+      return tr;
+    }
+    function openLink(id) {
+      const td = document.createElement('td');
+      td.className = 'px-4 py-3 text-right';
+      const a = document.createElement('a');
+      a.href = '/r/' + encodeURIComponent(id);
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Open room';
+      a.className = 'inline-block rounded-lg bg-slate px-3 py-1.5 text-xs font-bold text-white hover:bg-slate/90 focus:outline-none focus-visible:ring-4 ring-cobalt/30';
+      td.append(a);
+      return td;
+    }
+
+    function render() {
+      const people = data.rooms.flatMap((r) => r.people.map((p) => ({ ...p, room: r.id })));
+      $('#summary').textContent =
+        `${data.rooms.length} ${data.rooms.length === 1 ? 'room' : 'rooms'} open, ` +
+        `${people.length} ${people.length === 1 ? 'person' : 'people'} connected`;
+
+      fill($('#rooms'), data.rooms.map((r) => row(
+        cell(r.id, 'font-bold'), cell(r.people.length), cell(clock(r.startedAt)), cell(dur(now() - r.startedAt), 'tabular-nums'), openLink(r.id)
+      )), 'No rooms are open. Use New room to start one.', 5);
+
+      fill($('#live'), people.map((p) => row(
+        cell(p.name, 'font-medium'), cell(p.room), cell(p.ip || 'unknown'), cell(clock(p.joinedAt)),
+        cell(dur(now() - p.joinedAt), 'tabular-nums'),
+        cell(`${p.mic ? 'Mic on' : 'Mic off'}, ${p.cam ? 'camera on' : 'camera off'}`, 'text-muted')
+      )), 'Nobody is connected right now.', 6);
+
+      fill($('#hist'), data.history.map((h) => row(
+        cell(h.name, 'font-medium'), cell(h.room), cell(h.ip || 'unknown'), cell(full(h.joinedAt)), cell(full(h.leftAt)),
+        cell(dur(h.leftAt - h.joinedAt), 'tabular-nums')
+      )), 'No finished sessions yet.', 6);
+    }
+
+    async function load() {
+      try {
+        const res = await fetch('/api/admin/overview', { cache: 'no-store' });
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+        skew = data.now - Date.now();
+        $('#status').textContent = 'Live. Updates every 3 seconds.';
+      } catch {
+        $('#status').textContent = 'Connection to the server was lost. Retrying…';
+      }
+      render();
+    }
+
+    const gen = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    $('#new-room').onclick = () => window.open(`/r/${gen(3)}-${gen(4)}-${gen(3)}`, '_blank', 'noopener');
+    $('#open-form').onsubmit = (e) => {
+      e.preventDefault();
+      const code = $('#open-code').value.trim().split('/').filter(Boolean).pop();
+      if (code) window.open('/r/' + encodeURIComponent(code), '_blank', 'noopener');
+    };
+
+    load();
+    setInterval(load, 3000);
+    setInterval(render, 1000); // keeps the "connected for" timers ticking
+  </script>
+</body>
+</html>
