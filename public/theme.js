@@ -4,7 +4,6 @@
   try { saved = localStorage.getItem(KEY); } catch (e) {}
   var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
   root.classList.toggle('dark', dark);
-
   document.addEventListener('DOMContentLoaded', function () {
     var btns = document.querySelectorAll('[data-theme-toggle]');
     function paint() {
