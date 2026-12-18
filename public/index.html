@@ -35,7 +35,6 @@
       </form>
     </div>
   </main>
-
   <script>
     const gen = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
     document.getElementById('create').onclick = () => (location.href = `/r/${gen(3)}-${gen(4)}-${gen(3)}`);
