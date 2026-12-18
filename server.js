@@ -25,7 +25,7 @@ if (!ADMIN_PASSWORD) {
 }
 const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
-
+ 
 function adminAuth(req, res, next) {
   const [scheme, token] = (req.headers.authorization || '').split(' ');
   if (scheme === 'Basic' && token) {
