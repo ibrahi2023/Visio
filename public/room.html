@@ -11,8 +11,300 @@
   <script src="/tw-config.js"></script>
   <link rel="stylesheet" href="/theme.css">
   <script src="/theme.js"></script>
+
+  <style>
+    :root {
+      --yt-bg: #0b0c0e;
+      --yt-surface: #16181d;
+      --yt-stage: #1d2636;
+      --yt-border: #2a2f3a;
+      --yt-text: #f3f4f6;
+      --yt-muted: #9ca3af;
+      --yt-scroll: #3b414d;
+      --yt-accent: #5b6cff;
+    }
+
+    :root[data-theme="light"],
+    html.light,
+    body.light,
+    [data-theme="light"] body {
+      --yt-bg: #f4f6f9;
+      --yt-surface: #ffffff;
+      --yt-stage: #e8edf5;
+      --yt-border: #d0d7e2;
+      --yt-text: #111827;
+      --yt-muted: #4b5563;
+      --yt-scroll: #b8c2d0;
+      --yt-accent: #2563eb;
+    }
+
+    html,
+    body {
+      background-color: var(--yt-bg) !important;
+      color: var(--yt-text) !important;
+    }
+
+    header,
+    footer > div,
+    #prejoin,
+    #chat,
+    #chat input,
+    #join-form input,
+    button[data-theme-toggle],
+    #copy,
+    #room-code {
+      background-color: var(--yt-surface);
+      color: var(--yt-text);
+      border-color: var(--yt-border);
+    }
+
+    #chat input::placeholder,
+    #join-form input::placeholder {
+      color: var(--yt-muted);
+    }
+
+    .text-muted,
+    #count {
+      color: var(--yt-muted) !important;
+    }
+
+    main {
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: var(--yt-scroll) transparent;
+    }
+
+    main::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    main::-webkit-scrollbar-thumb {
+      background: var(--yt-scroll);
+      border-radius: 999px;
+    }
+
+    /* Scène principale (gauche) + vignettes (droite) */
+    #grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      grid-auto-rows: max-content;
+      gap: 12px;
+      align-items: start;
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      padding: 4px 8px 12px 4px;
+    }
+
+    #grid > * {
+      cursor: pointer;
+    }
+
+    #grid > *:only-child {
+      grid-column: 1 / -1;
+      width: 100%;
+      height: calc(100vh - 165px);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--yt-stage);
+      border: 1px solid var(--yt-border);
+      cursor: default;
+    }
+
+    #grid > *:first-child:not(:only-child) {
+      grid-column: 1;
+      grid-row: 1 / span 50;
+      position: sticky;
+      top: 0;
+      width: 100%;
+      height: calc(100vh - 165px);
+      min-height: 360px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--yt-stage);
+      border: 1px solid var(--yt-border);
+    }
+
+    #grid > *:not(:first-child) {
+      grid-column: 2;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--yt-surface);
+      border: 1px solid var(--yt-border);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    #grid > *:not(:first-child):hover {
+      border-color: var(--yt-accent);
+      transform: translateY(-1px);
+    }
+
+    #grid video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    @media (max-width: 900px) {
+      #grid {
+        grid-template-columns: 1fr;
+      }
+
+      #grid > *:first-child:not(:only-child) {
+        grid-column: 1;
+        grid-row: auto;
+        position: relative;
+        height: auto;
+        min-height: 0;
+        aspect-ratio: 16 / 9;
+      }
+
+      #grid > *:not(:first-child) {
+        grid-column: 1;
+      }
+    }
+  </style>
+  <style id="yt-room-fix">
+  /* 1. Forcer la structure : Scène (1fr) + Colonne vignettes (260px) + Chat (300px) */
+  #app > div.flex {
+    display: flex !important;
+    gap: 12px !important;
+    padding: 0 12px !important;
+  }
+
+  main {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: block !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  /* Neutraliser m-auto / grid de Tailwind sur #grid */
+  #grid,
+  #grid.m-auto,
+  #grid.grid {
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 260px !important;
+    grid-auto-rows: max-content !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+
+  /* 1 seul participant : plein écran dans la zone vidéo */
+  #grid > :only-child {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    height: calc(100vh - 170px) !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+  }
+
+  /* Participant principal (gauche) */
+  #grid > :first-child:not(:only-child) {
+    grid-column: 1 !important;
+    grid-row: 1 / span 99 !important;
+    position: sticky !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: calc(100vh - 170px) !important;
+    min-height: 360px !important;
+    aspect-ratio: auto !important;
+  }
+
+  /* Vignettes (droite) : empilées et compactes */
+  #grid > :not(:first-child) {
+    grid-column: 2 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    aspect-ratio: 16 / 10 !important;
+  }
+
+  /* Si le chat est ouvert sur desktop, réduire un peu la colonne vignettes */
+  #chat:not(.hidden) ~ main #grid,
+  body:has(#chat:not(.hidden)) #grid {
+    grid-template-columns: minmax(0, 1fr) 220px !important;
+  }
+
+  /* Thème clair / sombre propre */
+  :root {
+    --room-bg: #0b0c0e;
+    --room-panel: #16181d;
+    --room-tile: #1d2636;
+    --room-border: #2a2f3a;
+    --room-text: #f3f4f6;
+    --room-muted: #9ca3af;
+  }
+
+  html.light,
+  html[data-theme="light"],
+  body.light,
+  body[data-theme="light"] {
+    --room-bg: #f4f6f9;
+    --room-panel: #ffffff;
+    --room-tile: #e6ecf5;
+    --room-border: #cbd5e1;
+    --room-text: #0f172a;
+    --room-muted: #475569;
+  }
+
+  body,
+  #app,
+  #prejoin {
+    background-color: var(--room-bg) !important;
+    color: var(--room-text) !important;
+  }
+
+  #chat,
+  #chat input,
+  #join-form input,
+  header button,
+  #room-code,
+  footer > div {
+    background-color: var(--room-panel) !important;
+    color: var(--room-text) !important;
+    border-color: var(--room-border) !important;
+  }
+
+  #grid > * {
+    background-color: var(--room-tile) !important;
+    border-color: var(--room-border) !important;
+  }
+
+  #count,
+  .text-muted,
+  #chat input::placeholder {
+    color: var(--room-muted) !important;
+  }
+
+  @media (max-width: 900px) {
+    #grid,
+    #grid.m-auto,
+    #grid.grid {
+      grid-template-columns: 1fr !important;
+    }
+
+    #grid > :first-child:not(:only-child),
+    #grid > :not(:first-child) {
+      grid-column: 1 !important;
+      grid-row: auto !important;
+      position: static !important;
+      height: auto !important;
+      min-height: 0 !important;
+      aspect-ratio: 16 / 9 !important;
+    }
+  }
+</style>
 </head>
 <body class="bg-mist text-ink font-sans h-screen overflow-hidden">
+
   <!-- Pre-join -->
   <section id="prejoin" class="fixed inset-0 z-50 bg-mist flex items-center justify-center p-6 overflow-auto">
     <button data-theme-toggle class="fixed right-4 top-4 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30"></button>
@@ -87,6 +379,25 @@
   </div>
 
   <div id="toast" class="pointer-events-none fixed bottom-24 left-1/2 hidden -translate-x-1/2 rounded-xl bg-slate px-4 py-2 text-sm text-white"></div>
+
+  <script>
+    document.addEventListener('click', (e) => {
+      const grid = document.getElementById('grid');
+      if (!grid) return;
+      const tile = e.target.closest('#grid > *');
+      if (!tile || tile === grid.firstElementChild) return;
+
+      const mainTile = grid.firstElementChild;
+      const nextSibling = tile.nextElementSibling;
+
+      grid.insertBefore(tile, mainTile);
+      if (nextSibling) {
+        grid.insertBefore(nextSibling, mainTile);
+      } else {
+        grid.appendChild(mainTile);
+      }
+    });
+  </script>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/room.js"></script>
