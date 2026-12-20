@@ -133,7 +133,7 @@ io.on('connection', (socket) => {
 
     // رفض أي كود لم يتم إنشاؤه من /create
     if (!createdRooms.has(id) && !rooms.has(id)) {
-      return cb({ error: 'This meeting does not exist. Create one from /create.' });
+      return cb({ error: 'This meeting does not exist. Create one.' });
     }
 
     const room = rooms.get(id) || new Map();
