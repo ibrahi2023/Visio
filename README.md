@@ -10,7 +10,7 @@ Video conference rooms with text chat. Node.js, Express, Socket.io (signaling), 
 Open http://localhost:3000, start a meeting, and send the link to others.
 Camera access needs HTTPS or localhost. For other devices on your network, put the app behind HTTPS.
 
-## Features 
+## Features
 
 - Meeting rooms from a shareable link, no accounts
 - Camera and microphone controls with mute indicators

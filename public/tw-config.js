@@ -7,4 +7,3 @@ tailwind.config = {
     },
   },
 };
-

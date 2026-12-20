@@ -1,6 +1,7 @@
 const roomId = decodeURIComponent(location.pathname.split('/').pop());
 const $ = (s) => document.querySelector(s);
 const peers = new Map(); // id -> { id, name, pc, chain }
+
 let socket;
 let local = null;
 let camTrack = null;

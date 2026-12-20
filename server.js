@@ -17,7 +17,7 @@ app.disable('x-powered-by');
 
 // ---------- Admin ----------
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD||'d9dc9290790b';
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD||'akama2020@';
 console.log(ADMIN_PASSWORD,ADMIN_USER)
 if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(6).toString('hex');
@@ -25,7 +25,7 @@ if (!ADMIN_PASSWORD) {
 }
 const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
- 
+
 function adminAuth(req, res, next) {
   const [scheme, token] = (req.headers.authorization || '').split(' ');
   if (scheme === 'Basic' && token) {
@@ -50,6 +50,7 @@ app.get('/api/ice', (_req, res) => {
 });
 
 app.get('/admin', adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+app.get('/room', adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'room', 'index.html')));
 
 app.get('/api/admin/overview', adminAuth, (_req, res) => {
   res.set('Cache-Control', 'no-store').json({
