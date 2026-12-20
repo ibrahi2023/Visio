@@ -15,7 +15,29 @@ const io = new Server(server, { maxHttpBufferSize: 1e5 });
 app.use(express.json());
 
 // الغرف المسموح بفتحها (تم إنشاؤها من /create)
-const createdRooms = new Set();
+const ROOM_TTL_MS = 30 * 60 * 1000; // 30 دقيقة للغرف غير المستخدمة
+const createdRooms = new Map(); // roomId -> expiresAt (timestamp)
+
+function isRoomValid(roomId) {
+  if (rooms.has(roomId)) return true;
+  const expiresAt = createdRooms.get(roomId);
+  if (!expiresAt) return false;
+  if (Date.now() > expiresAt) {
+    createdRooms.delete(roomId);
+    return false;
+  }
+  return true;
+}
+
+// تنظيف دوري كل 5 دقائق
+setInterval(() => {
+  const now = Date.now();
+  for (const [roomId, expiresAt] of createdRooms.entries()) {
+    if (now > expiresAt && !rooms.has(roomId)) {
+      createdRooms.delete(roomId);
+    }
+  }
+}, 5 * 60 * 1000).unref();
 
 app.disable('x-powered-by');
 
@@ -67,12 +89,17 @@ app.get('/api/admin/overview', adminAuth, (_req, res) => {
   });
 });
 // إنشاء غرفة جديدة من صفحة /create فقط
-app.post('/api/rooms', (_req, res) => {
+app.post('/api/rooms', adminAuth, (_req, res) => {
   const part = (n) =>
     Array.from(crypto.randomBytes(n), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   const roomId = `${part(3)}-${part(4)}-${part(3)}`;
-  createdRooms.add(roomId);
-  res.json({ roomId });
+  createdRooms.set(roomId, Date.now() + ROOM_TTL_MS);
+  res.json({ roomId, expiresInMinutes: ROOM_TTL_MS / 60000 });
+});
+
+app.get('/api/rooms/:id/exists', (req, res) => {
+  const id = clean(req.params.id, 64);
+  res.json({ exists: isRoomValid(id) });
 });
 
 app.get('/healthz', (_req, res) => res.send('ok'));
@@ -153,7 +180,11 @@ io.on('connection', (socket) => {
     if (me) pushHistory({ name: me.name, room: roomId, ip: me.ip, joinedAt: me.joinedAt, leftAt: Date.now() });
     room?.delete(socket.id);
     socket.to(roomId).emit('peer-left', { id: socket.id });
-    if (room && room.size === 0) { rooms.delete(roomId); roomStarted.delete(roomId); }
+    if (room && room.size === 0) {
+      rooms.delete(roomId);
+      roomStarted.delete(roomId);
+      createdRooms.delete(roomId);
+    }
   });
 });
 
