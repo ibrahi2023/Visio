@@ -37,13 +37,20 @@
   </main>
 
   <script>
+    
     const gen = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-    document.getElementById('create').onclick = () => (location.href = `/r/${gen(3)}-${gen(4)}-${gen(3)}`);
-    document.getElementById('join').onsubmit = (e) => {
+        document.getElementById('create').onclick = async () => {
+        const res = await fetch('/api/rooms', { method: 'POST' });
+        if (!res.ok) return alert('Failed to create meeting');
+        const { roomId } = await res.json();
+        location.href = `/r/${encodeURIComponent(roomId)}`;
+        };
+   document.getElementById('join').onsubmit = (e) => {
       e.preventDefault();
       const code = document.getElementById('code').value.trim().split('/').filter(Boolean).pop();
       if (code) location.href = '/r/' + encodeURIComponent(code);
     };
   </script>
+  
 </body>
 </html>

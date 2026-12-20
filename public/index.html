@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Meetroom</title>
+  <title>Meetroom — Join</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -16,14 +16,12 @@
   <button data-theme-toggle class="fixed right-4 top-4 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-mist focus:outline-none focus-visible:ring-4 ring-cobalt/30"></button>
   <main class="w-full max-w-md">
     <h1 class="text-4xl font-extrabold tracking-tight">Meetroom</h1>
-    <p class="mt-2 text-muted">Video meetings with chat. No account needed.</p>
+    <p class="mt-2 text-muted">Enter a meeting code to join.</p>
+
     <div class="mt-8 rounded-2xl bg-panel p-6 shadow-sm border border-line">
-      <div class="my-6 flex items-center gap-3 text-sm text-muted">
-        <div class="h-px flex-1 bg-line"></div>join one<div class="h-px flex-1 bg-line"></div>
-      </div>
       <form id="join" class="flex gap-2">
         <label class="sr-only" for="code">Meeting code or link</label>
-        <input id="code" required autocomplete="off" placeholder="Meeting code or link"
+        <input id="code" required autocomplete="off" placeholder="Meeting code (e.g. abc-defg-hij)"
           class="min-w-0 flex-1 rounded-xl border border-line px-4 py-3 focus:outline-none focus:border-cobalt focus:ring-4 ring-cobalt/20">
         <button class="rounded-xl bg-slate px-5 py-3 font-bold text-white hover:bg-slate/90 focus:outline-none focus-visible:ring-4 ring-cobalt/30">Join</button>
       </form>
@@ -31,10 +29,21 @@
   </main>
 
   <script>
-    const gen = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+    function extractCode(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      try {
+        const url = new URL(trimmed);
+        const parts = url.pathname.split('/').filter(Boolean);
+        return parts.pop() || url.searchParams.get('code') || '';
+      } catch {
+        return trimmed.split('/').filter(Boolean).pop() || '';
+      }
+    }
+
     document.getElementById('join').onsubmit = (e) => {
       e.preventDefault();
-      const code = document.getElementById('code').value.trim().split('/').filter(Boolean).pop();
+      const code = extractCode(document.getElementById('code').value);
       if (code) location.href = '/r/' + encodeURIComponent(code);
     };
   </script>

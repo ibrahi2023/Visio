@@ -12,6 +12,10 @@ const MAX_PEERS = Number(process.env.MAX_PEERS || 8); // mesh topology: keep thi
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e5 });
+app.use(express.json());
+
+// الغرف المسموح بفتحها (تم إنشاؤها من /create)
+const createdRooms = new Set();
 
 app.disable('x-powered-by');
 
@@ -50,8 +54,7 @@ app.get('/api/ice', (_req, res) => {
 });
 
 app.get('/admin', adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
-app.get('/room', adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'room', 'index.html')));
-
+app.get('/create',adminAuth, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
 app.get('/api/admin/overview', adminAuth, (_req, res) => {
   res.set('Cache-Control', 'no-store').json({
     now: Date.now(),
@@ -63,10 +66,22 @@ app.get('/api/admin/overview', adminAuth, (_req, res) => {
     history: [...history].reverse(),
   });
 });
+// إنشاء غرفة جديدة من صفحة /create فقط
+app.post('/api/rooms', (_req, res) => {
+  const part = (n) =>
+    Array.from(crypto.randomBytes(n), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  const roomId = `${part(3)}-${part(4)}-${part(3)}`;
+  createdRooms.add(roomId);
+  res.json({ roomId });
+});
 
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.get('/r/:id', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'room.html')));
-
+app.get('/api/rooms/:id/exists', (req, res) => {
+  const id = clean(req.params.id, 64);
+  const exists = createdRooms.has(id) || rooms.has(id);
+  res.json({ exists });
+});
 // rooms: roomId -> Map(socketId -> { name, mic, cam })
 const rooms = new Map();
 const roomStarted = new Map(); // roomId -> timestamp
@@ -84,9 +99,15 @@ io.on('connection', (socket) => {
 
   socket.on('join', (payload, cb) => {
     if (typeof cb !== 'function' || roomId) return;
+
     const id = clean(payload?.roomId, 64);
     const name = clean(payload?.name, 32) || 'Guest';
     if (!/^[\w-]{3,64}$/.test(id)) return cb({ error: 'Invalid meeting code.' });
+
+    // رفض أي كود لم يتم إنشاؤه من /create
+    if (!createdRooms.has(id) && !rooms.has(id)) {
+      return cb({ error: 'This meeting does not exist. Create one from /create.' });
+    }
 
     const room = rooms.get(id) || new Map();
     if (room.size >= MAX_PEERS) return cb({ error: `This meeting is full (${MAX_PEERS} people).` });
@@ -100,7 +121,6 @@ io.on('connection', (socket) => {
     socket.to(id).emit('peer-joined', { id: socket.id, name });
     cb({ ok: true, id: socket.id, peers });
   });
-
   // Relay WebRTC offers, answers and ICE candidates inside the same room only
   socket.on('signal', ({ to, data } = {}) => {
     if (!roomId || !rooms.get(roomId)?.has(to)) return;
